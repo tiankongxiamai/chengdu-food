@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>成都吃点啥地图</title>
+<style>
+/* VOICE: 热闹、好用，像朋友手绘的私藏美食地图
+   IDEA: 一张成都环线示意图，红油色的点就是收藏的店
+   PICTURE: 可拖动缩放的环线地图，占据首屏
+   COLOUR and TYPE: 辣椒红主色、花椒绿辅助、收藏打勾的明黄点缀；Noto Sans SC
+   LAYOUT: 宽屏左图右单，手机上图在上、筛选和清单在下 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#14110f);--ink:light-dark(#1d1714,#f3ece6);--mut:light-dark(#6d625b,#a99d94);--line:light-dark(#eadfd8,#2e2722);--red:#d42a1c;--land:light-dark(#fbf3ee,#1d1815);--road:light-dark(#e8d6cb,#3a302a);--water:light-dark(#bfe0ef,#1f3a48);--card:light-dark(#fff,#1f1a17);--yel:#f2b705}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--red);color:#fff;padding:18px max(4vw,16px) 16px;display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 20px;justify-content:space-between}
+h1{margin:0;font-size:clamp(28px,5vw,44px);line-height:1.05;font-weight:900}
+header p{margin:0;font-size:14px;opacity:.9}
+.wrap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);height:calc(100vh - 92px);min-height:560px}
+.mapbox{position:relative;background:var(--land);overflow:hidden;touch-action:none;border-right:1px solid var(--line)}
+#map{position:absolute;inset:0;width:100%;height:100%;cursor:grab;user-select:none}
+#map.drag{cursor:grabbing}
+.ctrl{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}
+.ctrl button,.pill{font:inherit;font-size:14px;min-height:44px;min-width:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;box-shadow:0 2px 8px #0002}
+.ctrl button:focus-visible,.pill:focus-visible,.chip:focus-visible,.item:focus-visible,input:focus-visible,.btn:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.note{position:absolute;left:12px;bottom:10px;font-size:13px;color:var(--mut);background:var(--card);padding:4px 10px;border-radius:8px;opacity:.92;max-width:calc(100% - 24px)}
+.pop{position:absolute;left:12px;top:12px;width:min(340px,calc(100% - 80px));background:var(--card);border-radius:16px;padding:14px 16px;box-shadow:0 8px 30px #0003;display:none}
+.pop.on{display:block}
+.pop h3{margin:0 0 2px;font-size:19px;line-height:1.25}
+.pop .cat{font-size:13px;font-weight:700}
+.pop .addr{font-size:14px;color:var(--mut);margin:6px 0 10px}
+.pop .x{position:absolute;right:6px;top:6px;border:0;background:none;color:var(--mut);font-size:22px;width:44px;height:44px;cursor:pointer}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+.btn{font:inherit;font-size:14px;padding:8px 12px;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:var(--red);color:#fff;border-color:var(--red)}
+.side{display:flex;flex-direction:column;overflow:hidden}
+.tools{padding:12px 14px 8px;border-bottom:1px solid var(--line);display:grid;gap:8px}
+.row{display:flex;gap:8px}
+input[type=search]{flex:1;font:inherit;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+.pill{padding:0 12px;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:inherit;font-size:13px;padding:5px 10px;min-height:34px;border-radius:999px;border:1.5px solid var(--c);background:transparent;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.chip i{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.chip.on{background:var(--c);color:#fff}.chip.on i{background:#fff}
+.count{font-size:13px;color:var(--mut)}
+.list{overflow-y:auto;flex:1;padding:4px 0 20px}
+.item{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:4px 10px;align-items:start;padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer;background:none;border-left:0;border-right:0;border-top:0;width:100%;text-align:left;font:inherit;color:inherit}
+.item:hover,.item.sel{background:light-dark(#fff3ee,#2a201b)}
+.item i{width:12px;height:12px;border-radius:50%;margin-top:6px;background:var(--c)}
+.item b{font-size:16px;font-weight:700}
+.item small{grid-column:2;font-size:13px;color:var(--mut);line-height:1.4}
+.item .v{font-size:12px;color:#2a8a3e;font-weight:700;white-space:nowrap;margin-top:3px}
+.item.done b{opacity:.6}
+.empty{padding:30px 16px;color:var(--mut);text-align:center}
+svg text{font-family:inherit}
+@media(max-width:820px){.wrap{display:block;height:auto}.mapbox{height:62vh;min-height:380px;border-right:0}.side{overflow:visible}.list{overflow:visible}header{padding-block:14px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>成都吃点啥</h1>
+  <p>收藏的 <span id="total"></span> 家店 · 点地图上的点或清单，一键用高德/百度导航</p>
+</header>
+<div class="wrap">
+  <div class="mapbox" id="box">
+    <svg id="map" aria-label="成都美食地图"></svg>
+    <div class="ctrl">
+      <button id="zin" aria-label="放大">＋</button>
+      <button id="zout" aria-label="缩小">－</button>
+      <button id="zcity" aria-label="回到市区">市区</button>
+      <button id="zall" aria-label="显示全部">全部</button>
+    </div>
+    <div class="pop" id="pop" role="dialog" aria-live="polite"></div>
+    <div class="note">位置按街道估算，仅示意大致方位；导航请点“高德/百度”</div>
+  </div>
+  <div class="side">
+    <div class="tools">
+      <div class="row">
+        <input type="search" id="q" placeholder="搜店名、街道、区…" aria-label="搜索">
+        <button class="pill" id="rand">🎲 随便挑</button>
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <span class="count" id="count"></span>
+        <label class="count"><input type="checkbox" id="hide"> 隐藏已吃过</label>
+      </div>
+    </div>
+    <div class="list" id="list"></div>
+  </div>
+</div>
+<script>
+{
+const CATS={
+ '烧烤/串串':'#d42a1c','面':'#e07b00','川菜/小炒/冒菜':'#8e2b6e','火锅/干锅':'#b5121b',
+ '蹄花':'#2f7d4a','水饺':'#2c6fbb','烤鸭/烤鱼/烧鹅':'#7a4a1c','芋儿鸡':'#5c8a00','豆花':'#0f8a8a','小龙虾':'#e0446a'};
+// [店名, 分类, 地址, 纬度, 经度] —— 坐标为按街道估算的近似位置
+const D=[
+['周姐烧烤(致民路店)','烧烤/串串','武侯区致民路33号附3号',30.640,104.083],
+['老沈串串香总店','烧烤/串串','武侯区广福桥街30号院内4栋3单1号(高升小区旁)',30.638,104.038],
+['张姐串串香(营通街2号院店)','烧烤/串串','金牛区营通街2号附3-4号',30.685,104.040],
+['幸福铁板烧(共和村店)','烧烤/串串','武侯区红瓦寺街共和村10号附5号',30.627,104.083],
+['九尺郑·张千金烤鹅肠(总店)','烧烤/串串','锦江区莲花西路235、237号',30.610,104.112],
+['漆妈妈手提式串串香','烧烤/串串','锦江区锦华路一段东光小区站17栋1层15号',30.630,104.100],
+['彭记兔火锅串串香·始于1990','烧烤/串串','金牛区沙湾路53号',30.683,104.055],
+['石棉叶凤烧烤(琉璃店)','烧烤/串串','锦江区琉璃路1219号附6号',30.618,104.108],
+['铁门串串','烧烤/串串','武侯区武侯祠大街28号',30.646,104.050],
+['特色油卤串串(水碾河店)','烧烤/串串','成华区水碾河北二街19栋',30.660,104.093],
+['龙户人家串串香(外双楠总店)','烧烤/串串','武侯区双安东巷1号附5号',30.640,104.025],
+['刘三姐特色烤豆花·宜宾烧烤·把把烧(万年场店)','烧烤/串串','成华区万年场街道双成五路202、204号',30.661,104.120],
+['乐山鲜知味钵钵鸡(草堂北路店)','烧烤/串串','青羊区草堂北路16号附18号',30.667,104.033],
+['家常味','面','锦江区锦东路404号(缤纷楼下天猫养车侧面巷子里)',30.622,104.105],
+['拜居奇味面','面','武侯区肖家河西一巷8号附15',30.613,104.052],
+['朱碧琼肥肠粉','面','金牛区抚琴西南街1号附22号抚琴菜市内',30.676,104.040],
+['华兴街自力面店','面','锦江区华兴东街63号',30.656,104.075],
+['酥肉豆花面(同和苑店)','面','青羊区同善桥东街7号附27号',30.660,104.035],
+['陈氏花嬢嬢重庆面馆(巴黎阳光店)','面','武侯区广福桥横街10号',30.637,104.040],
+['翠兰鲜椒面','面','成华区小龙桥路与双林北支路交叉口西北40米',30.665,104.108],
+['王老五杂酱面(八二小区1区店)','面','成华区猛追湾街八二宿舍一区',30.663,104.092],
+['左撇子私房面','面','锦江区莲桂东路师大附中西南门斜对面',30.618,104.098],
+['源源小吃店(锦华路一段店)','面','锦江区东湖街道锦华路一段275号(东光小区公交车站后侧)',30.629,104.098],
+['七爷老成都泡椒牛肉面','面','金牛区五丁路16号附12号',30.688,104.075],
+['怪味面(磨子桥七中店)','面','武侯区林荫中街8号附7号',30.637,104.075],
+['老成都三样面(过街楼街店)','面','青羊区过街楼街46号附6号、附8号(芙蓉饭店正对面)',30.672,104.056],
+['三雅面馆(工农院街店)','面','牛市口街道工农院街80号附10号(近锦江区法院)',30.651,104.098],
+['蓉荣·北大铺盖面(总店)','面','金牛区解放路二段2号附4号',30.690,104.077],
+['刘老十脑花面(太古里旗舰店)','面','锦江区东糠市街27号1层',30.656,104.084],
+['马王庙刀削面馆(四川省交通学院宿舍店)','面','青羊区西御河街道马王庙街21号(近太升南路)',30.667,104.074],
+['甘记肥肠粉(马鞍北路店)','面','金牛区驷马桥街道马鞍北路18号(玉龙火锅旁)',30.692,104.087],
+['广东特产(解放西街店)','面','金牛区解放西街1号附20号',30.688,104.072],
+['阆妹儿阆中特色牛肉面(新鸿社区)','面','成华区一环路东三段105号',30.665,104.099],
+['瓷碗面(高朋路店)','面','武侯区高朋西路500号',30.610,104.050],
+['袁崽儿盅盅面(光明巷店)','面','青羊区光明巷9号附9',30.668,104.052],
+['利生小吃(五里墩支路店)','面','金牛区五里墩支路184号',30.671,104.025],
+['胡林肥肠粉','面','双流区红石综合市场菜园路',30.575,103.925],
+['028素椒面(人民公园店)','面','青羊区君平街127号',30.655,104.058],
+['三友路卤肉面','面','成华区二环路北四段4号(近416医院车站)',30.690,104.095],
+['牛王庙家常面(玉林店)','面','武侯区玉林街道玉林街26号附4号(川报宿舍旁)',30.632,104.063],
+['上池面馆(上池正街39号院店)','面','青羊区上池正街39号(近文翁路)',30.680,104.056],
+['巷巷面(斌升街店)','面','青羊区斌升街22号附11',30.664,104.055],
+['林林面食店(新光社区文景苑店)','面','武侯区新义西街228号',30.618,104.040],
+['纯阳馆鱼香排骨面(吉祥街店)','面','青羊区吉祥街8号附2号',30.662,104.065],
+['文子面(二仙桥南一路店)','面','成华区二仙桥南一路与二仙南二巷交叉口东北角',30.680,104.117],
+['兰姐素椒面(蜀光路店)','面','金牛区蜀光路19号附21号',30.680,104.035],
+['眼哥素椒面(桂王桥南街店)','面','锦江区桂王桥南街1号附2号(瓦当瓦舍酒店对面)',30.659,104.078],
+['王辣面(琉璃店)','面','锦江区洗瓦堰路44号、46号',30.618,104.112],
+['膳隅张记鳝鱼面馆','面','东安南路31号(近武成门桥)',30.662,104.087],
+['豆花面','面','金牛区天裕街30号',30.695,104.060],
+['口味鲜面庄','面','金牛区平福路134-136号',30.700,104.065],
+['周琴老面馆(神仙树店)','面','武侯区芳草街街道神仙树北路25号',30.622,104.052],
+['丰登面馆(双桥社区店)','面','成华区经华北路97号双桥社区',30.664,104.115],
+['鲜椒牛肉面(西部市场A店)','面','武侯区火车南站西路6号128号',30.607,104.060],
+['宜宾中渡口面王(新园大道店)','面','武侯区益园二路18号保利锦外小户5栋附15室',30.600,104.040],
+['羅记九牛一毛餐饮店(光荣北路店)','面','金牛区光荣北路13号',30.705,104.050],
+['莫家牛肉馆(红牌楼店)','川菜/小炒/冒菜','武侯区红牌楼北街21附22号',30.630,104.040],
+['黑竹香鸡(营和巷店)','川菜/小炒/冒菜','金牛区营和巷40号(万春腌卤斜对面)',30.687,104.041],
+['正兴张勇红烧兔馆','川菜/小炒/冒菜','双流区正兴街道钓鱼嘴村6组197号',30.420,104.090],
+['腾银饭店','川菜/小炒/冒菜','成华区龙潭寺东路龙湖丽景-B区东侧约90米',30.730,104.165],
+['兄弟李庄白肉总店','川菜/小炒/冒菜','武侯区广福桥横街42号附3号',30.637,104.041],
+['苏三饭店(电信南街店)','川菜/小炒/冒菜','武侯区电信南街13号附3号',30.634,104.052],
+['老号尤兔头·兔子食研所(中国华商店)','川菜/小炒/冒菜','高新区交子大道33号中国华商金融中心1层113、114号',30.578,104.060],
+['周师饭店','川菜/小炒/冒菜','郫都区鹃城村6组九号',30.810,103.900],
+['蓉城西二道无名冒菜(西二道街店)','川菜/小炒/冒菜','青羊区西二道街19号附1',30.668,104.053],
+['风味小酌','川菜/小炒/冒菜','武侯区芳草街街道芳草街30号附1号(近瑞升茶府)',30.626,104.055],
+['洞子口陈氏凉粉','川菜/小炒/冒菜','金牛区沙河源街道福德路42号(近沙河源小学)',30.715,104.055],
+['天宇鱼香茄子(西华分店)','川菜/小炒/冒菜','郫都区隆府南巷58号附15-16',30.765,103.955],
+['永乐饭店','川菜/小炒/冒菜','武侯区肖家河中街36号',30.614,104.054],
+['文记白宰鸡中餐店(新鸿路店)','川菜/小炒/冒菜','成华区新鸿路298号',30.670,104.100],
+['五丁桥光头香辣蟹(东郊记忆店)','川菜/小炒/冒菜','成华区建设南路8号附1号',30.672,104.118],
+['茅屋大酒店','川菜/小炒/冒菜','双流区甘泉街四川康贝大药房南40米路西',30.575,103.928],
+['夫妻肺片·老字号','川菜/小炒/冒菜','锦江区总府路23号1-2层',30.659,104.075],
+['家人餐(成都通锦桥店)','川菜/小炒/冒菜','金牛区通锦桥路117号附1-3号',30.685,104.058],
+['赵姐猪耳朵饭店','川菜/小炒/冒菜','温江区鱼凫路196号',30.690,103.840],
+['富贵饭店(大源店)','川菜/小炒/冒菜','武侯区天府二街大源村四川铁正建设工程质量检测有限公司',30.548,104.040],
+['巷子肥肠(科华巷店)','川菜/小炒/冒菜','武侯区科华巷2号',30.632,104.081],
+['半坡饭店','川菜/小炒/冒菜','锦江区科创路46号',30.600,104.130],
+['苏记穆罕餐馆(清真)','川菜/小炒/冒菜','金牛区盛达街318-320号兴盛世家A区西区3栋1楼底商',30.712,104.040],
+['鷄嘎嘎','川菜/小炒/冒菜','青羊区青羊横街8号附10号',30.663,104.048],
+['潮兴饭店(玉林村出版社职工住宅店)','川菜/小炒/冒菜','武侯区玉林东路4号附6号',30.633,104.066],
+['老字号莲芳蹄花店(庆西门街店)','蹄花','双流区庆西门街184号',30.575,103.920],
+['胡二哥药膳蹄花(一环路西一段店)','蹄花','青羊区一环路西一段146号附19',30.660,104.040],
+['潘蒸肉','蹄花','都江堰市下街都崇小区南侧约60米',30.995,103.615],
+['春阳水饺(川师店)','水饺','锦江区静安路7号校园广场附29号一楼',30.616,104.115],
+['私房水饺(海椒总店)','水饺','锦江区牛市口街道二环路东四段134号大院2栋3单元3号(钢五厂对面)',30.640,104.110],
+['贺水饺','水饺','青羊区焦家巷13号附1号',30.670,104.060],
+['柴头哥·牛肉火锅','火锅/干锅','金牛区爱民路124号附14号',30.690,104.042],
+['悦合兴(需要预约)','火锅/干锅','武侯区郭家桥南街3号附11号',30.631,104.085],
+['蜀中吴养生板栗鸡(一品天下店)','火锅/干锅','金牛区中环路一品天下大街段173号',30.682,104.020],
+['刘氏鱿鱼(长江路店)','火锅/干锅','双流区长江路三段17号附16号',30.580,103.935],
+['食坊居·牛杂火锅','火锅/干锅','武侯区浆洗街街道红牌楼北街30号附3号(置信丽都花园对面)',30.631,104.041],
+['竹园火锅兔(和平瑞苑店)','火锅/干锅','高新区天仁北二街1号2幢1单元1号',30.566,104.066],
+['国强鱿鱼鸡','火锅/干锅','都江堰市曾家碾2号(拦厢街)',31.000,103.622],
+['龙幺妹老火锅(锦华万达店)','火锅/干锅','锦江区二环路东五段126号附101-103号(成仁路口宝岛眼镜旁)',30.635,104.105],
+['肖肖酸萝卜鱼火锅(总店)','火锅/干锅','武侯区高攀路26号附12号',30.614,104.065],
+['钟声兔·火锅兔(中柏路店)','火锅/干锅','双流区中和应龙社区4组187号',30.560,104.110],
+['五味居烤鸭(宽窄巷子店)','烤鸭/烤鱼/烧鹅','青羊区过街楼街118号',30.673,104.057],
+['眼哥烧鹅馆(近郊民居店)','烤鸭/烤鱼/烧鹅','金牛区兴盛东路近郊民居一栋(忆照相馆对面)',30.714,104.045],
+['戴鸭子(龙井南街店)','烤鸭/烤鱼/烧鹅','武侯区簇桥街道龙井南街50号(东苑门面)',30.598,104.030],
+['鹅煮管·火宫私家食府(总店)','烤鸭/烤鱼/烧鹅','锦江区琉璃路1641号',30.612,104.115],
+['三江烤鱼(中环路崔家店路店)','烤鸭/烤鱼/烧鹅','成华区二仙桥东二路65号(惠源超市旁十米)',30.685,104.125],
+['罗姐竹笋芋儿鸡(肖家河街店)','芋儿鸡','武侯区肖家河街138号附4号',30.615,104.056],
+['拜子笋芋儿鸡(和平瑞苑店)','芋儿鸡','高新区天仁北二街1号(和平瑞苑东苑内)',30.565,104.067],
+['小谭豆花(西大街店)','豆花','青羊区西大街86附13号',30.672,104.060],
+['邱豆花','豆花','成都药王路172-176号',30.700,104.030],
+['虾脑汇·小龙虾·爆炒江湖菜(牛沙后街店)','小龙虾','锦江区牛沙后街3号(二环高架路转牛沙后街左手边50米处)',30.650,104.105],
+['阳光院坝小龙虾·香辣蟹·自贡菜(九眼桥店)','小龙虾','武侯区一环路南一段二号',30.637,104.088]
+];
+const C0=[30.657,104.066];
+const P=D.map((d,i)=>({id:i,n:d[0],c:d[1],a:d[2],x:(d[4]-C0[1])*95.6,y:-(d[3]-C0[0])*111}));
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+let done={};try{done=JSON.parse(localStorage.getItem('cdfood-done')||'{}')}catch(e){}
+const saveDone=()=>{try{localStorage.setItem('cdfood-done',JSON.stringify(done))}catch(e){}};
+const on=new Set(Object.keys(CATS));
+let sel=null;
+$('#total').textContent=P.length;
+
+// ---------- 地图底图（示意） ----------
+const svg=$('#map');
+const ring=(rx,ry,lab,w)=>`<ellipse cx="0" cy="0" rx="${rx}" ry="${ry}" fill="none" stroke="var(--road)" stroke-width="${w}" vector-effect="non-scaling-stroke"/><text x="${rx*0.72}" y="${-ry*0.72}" class="rl">${lab}</text>`;
+const lab=(x,y,t,big)=>`<text x="${x}" y="${y}" class="${big?'dl big':'dl'}" text-anchor="middle">${t}</text>`;
+svg.innerHTML=`<style>.rl{font-size:var(--fs);fill:var(--mut);font-weight:700}.dl{font-size:var(--fs);fill:var(--mut);opacity:.75;font-weight:700}.dl.big{font-size:calc(var(--fs)*1.25);opacity:.9}.pin{cursor:pointer}.pin circle{stroke:var(--card);transition:r .15s}.pin.sel circle{stroke:#111;}</style>
+<rect x="-80" y="-80" width="160" height="160" fill="var(--land)"/>
+<g id="base">
+${ring(14,14.5,'绕城',5)}${ring(8.6,9,'三环',4)}${ring(5.4,5.7,'二环',3.5)}${ring(3,3.2,'一环',3)}
+<path d="M-60 -45 C-30 -20 -12 -6 -4 -4 S2 -3.3 3 -1 S2.6 1.6 4 3.2 S7 6 9 9 S12 14 14 22" fill="none" stroke="var(--water)" stroke-width="5" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
+<path d="M-24 2 C-12 1 -5 0.6 -2 1.2 S1 2 2.6 1.6" fill="none" stroke="var(--water)" stroke-width="4" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
+<circle cx="0" cy="0" r="0.25" fill="var(--mut)"/>${lab(0,-0.5,'天府广场')}
+${lab(-2.8,-0.9,'青羊')}${lab(-2.2,-4.2,'金牛')}${lab(4.2,-3,'成华')}${lab(3.4,1.8,'锦江')}${lab(-1.6,3.4,'武侯')}${lab(0.5,10,'高新南')}
+${lab(-13.8,9.6,'双流',1)}${lab(-21.3,-4.2,'温江',1)}${lab(-15.5,-17,'郫都',1)}${lab(-43,-38.5,'都江堰',1)}${lab(2.3,26.5,'天府新区',1)}${lab(9,-8,'龙潭寺')}
+</g><g id="pins"></g>`;
+const pinsG=svg.querySelector('#pins');
+
+// ---------- 视图与缩放 ----------
+let vb={x:-9.5,y:-9,w:19,h:19};
+const fit=(x0,y0,x1,y1)=>{const r=svg.clientWidth/Math.max(1,svg.clientHeight);let w=x1-x0,h=y1-y0;if(w/h<r)w=h*r;else h=w/r;vb={x:(x0+x1)/2-w/2,y:(y0+y1)/2-h/2,w,h};apply()};
+const apply=()=>{svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);const k=vb.w/Math.max(1,svg.clientWidth);svg.style.setProperty('--fs',(13*k)+'px');pinsG.querySelectorAll('circle').forEach(c=>c.setAttribute('r',(c.parentNode.classList.contains('sel')?10:7)*k));pinsG.querySelectorAll('circle').forEach(c=>c.setAttribute('stroke-width',2*k))};
+const zoomAt=(f,cx,cy)=>{const nw=Math.min(140,Math.max(0.6,vb.w*f)),r=nw/vb.w;vb={x:cx-(cx-vb.x)*r,y:cy-(cy-vb.y)*r,w:nw,h:vb.h*r};apply()};
+const toMap=(ex,ey)=>{const b=svg.getBoundingClientRect();return[vb.x+(ex-b.left)/b.width*vb.w,vb.y+(ey-b.top)/b.height*vb.h]};
+const cityView=()=>fit(-9.5,-9.5,9.5,9.5);
+const allView=()=>{const v=P.filter(p=>on.has(p.c));if(!v.length)return cityView();const xs=v.map(p=>p.x),ys=v.map(p=>p.y);fit(Math.min(...xs)-2,Math.min(...ys)-2,Math.max(...xs)+2,Math.max(...ys)+2)};
+svg.addEventListener('wheel',e=>{e.preventDefault();const[mx,my]=toMap(e.clientX,e.clientY);zoomAt(e.deltaY>0?1.15:1/1.15,mx,my)},{passive:false});
+const pts=new Map();let last=null,moved=0;
+svg.addEventListener('pointerdown',e=>{svg.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);moved=0;svg.classList.add('drag')});
+svg.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const prev=pts.get(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);const b=svg.getBoundingClientRect();
+ if(pts.size===1){const dx=e.clientX-prev[0],dy=e.clientY-prev[1];moved+=Math.abs(dx)+Math.abs(dy);vb.x-=dx/b.width*vb.w;vb.y-=dy/b.height*vb.h;apply()}
+ else if(pts.size===2){const [a,c]=[...pts.values()];const d=Math.hypot(a[0]-c[0],a[1]-c[1]);const o=[...pts.entries()].find(([k])=>k!==e.pointerId)[1];const pd=Math.hypot(prev[0]-o[0],prev[1]-o[1]);moved+=10;if(pd>0){const[mx,my]=toMap((a[0]+c[0])/2,(a[1]+c[1])/2);zoomAt(pd/d,mx,my)}}});
+const up=e=>{pts.delete(e.pointerId);if(!pts.size)svg.classList.remove('drag')};
+svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+$('#zin').onclick=()=>zoomAt(1/1.5,vb.x+vb.w/2,vb.y+vb.h/2);
+$('#zout').onclick=()=>zoomAt(1.5,vb.x+vb.w/2,vb.y+vb.h/2);
+$('#zcity').onclick=cityView;$('#zall').onclick=allView;
+
+// ---------- 筛选、清单、弹窗 ----------
+const vis=()=>{const q=$('#q').value.trim().toLowerCase();const hide=$('#hide').checked;return P.filter(p=>on.has(p.c)&&(!hide||!done[p.n])&&(!q||(p.n+p.a+p.c).toLowerCase().includes(q)))};
+const amap=p=>'https://uri.amap.com/search?keyword='+encodeURIComponent(p.n.replace(/\(.*?\)/g,''))+'&city=510100&view=map&src=cdfood';
+const amapQ=p=>'https://uri.amap.com/search?keyword='+encodeURIComponent(p.n)+'&city=510100&view=map&src=cdfood';
+const baidu=p=>'https://map.baidu.com/search/'+encodeURIComponent(p.n)+'/?querytype=s&c=75&wd='+encodeURIComponent(p.n);
+const renderChips=()=>{$('#chips').innerHTML=`<button class="chip ${on.size===Object.keys(CATS).length?'on':''}" style="--c:#555" data-all="1"><i></i>全部</button>`+Object.entries(CATS).map(([k,c])=>`<button class="chip ${on.has(k)?'on':''}" style="--c:${c}" data-k="${esc(k)}"><i></i>${esc(k)} ${P.filter(p=>p.c===k).length}</button>`).join('')};
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const all=Object.keys(CATS);
+ if(b.dataset.all){all.forEach(k=>on.add(k))}else{const k=b.dataset.k;if(on.size===all.length){on.clear();on.add(k)}else if(on.has(k)){on.delete(k);if(!on.size)all.forEach(x=>on.add(x))}else on.add(k)}render()});
+const render=()=>{renderChips();const v=vis();$('#count').textContent=`显示 ${v.length} / ${P.length} 家`;
+ pinsG.innerHTML=v.map(p=>`<g class="pin${sel===p.id?' sel':''}" data-id="${p.id}"><title>${esc(p.n)}</title><circle cx="${p.x}" cy="${p.y}" fill="${CATS[p.c]}" opacity="${done[p.n]?.45:1}"/></g>`).join('');
+ const s=pinsG.querySelector('.sel');if(s)pinsG.appendChild(s);
+ $('#list').innerHTML=v.length?v.map(p=>`<button class="item${sel===p.id?' sel':''}${done[p.n]?' done':''}" data-id="${p.id}" style="--c:${CATS[p.c]}"><i></i><b>${esc(p.n)}</b>${done[p.n]?'<span class="v">✓ 吃过</span>':'<span></span>'}<small>${esc(p.c)} · ${esc(p.a)}</small></button>`).join(''):'<div class="empty">没有符合的店，换个关键词或分类试试</div>';
+ apply()};
+const pop=$('#pop');
+const open=(id,fly)=>{sel=id;const p=P[id];
+ pop.innerHTML=`<button class="x" aria-label="关闭">×</button><div class="cat" style="color:${CATS[p.c]}">${esc(p.c)}</div><h3>${esc(p.n)}</h3><div class="addr">${esc(p.a)}</div>
+ <div class="btns"><a class="btn p" href="${amapQ(p)}" target="_blank" rel="noopener">高德打开</a><a class="btn" href="${baidu(p)}" target="_blank" rel="noopener">百度打开</a><button class="btn" data-copy>复制地址</button><button class="btn" data-done>${done[p.n]?'取消吃过':'标记吃过'}</button></div>`;
+ pop.classList.add('on');
+ if(fly){const w=Math.min(vb.w,6);vb={x:p.x-w/2,y:p.y-w*(vb.h/vb.w)/2,w,h:w*(vb.h/vb.w)}}
+ render();const li=$('#list .item.sel');if(li&&!fly)li.scrollIntoView({block:'nearest'})};
+pop.addEventListener('click',e=>{const p=P[sel];
+ if(e.target.closest('.x')){pop.classList.remove('on');sel=null;render();return}
+ if(e.target.closest('[data-copy]')){const b=e.target.closest('[data-copy]');const t='成都'+p.a.replace(/^成都/,'')+' '+p.n;
+  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>b.textContent='已复制 ✓',()=>b.textContent='复制失败')}
+ if(e.target.closest('[data-done]')){if(done[p.n])delete done[p.n];else done[p.n]=1;saveDone();open(sel,false)}});
+pinsG.addEventListener('click',e=>{const g=e.target.closest('.pin');if(g&&moved<6)open(+g.dataset.id,false)});
+$('#list').addEventListener('click',e=>{const b=e.target.closest('.item');if(b){open(+b.dataset.id,true);if(window.innerWidth<=820)$('#box').scrollIntoView({behavior:'smooth'})}});
+$('#q').addEventListener('input',render);$('#hide').addEventListener('change',render);
+$('#rand').onclick=()=>{const v=vis().filter(p=>!done[p.n]);const pool=v.length?v:vis();if(!pool.length)return;open(pool[Math.floor(Math.random()*pool.length)].id,true);if(window.innerWidth<=820)$('#box').scrollIntoView({behavior:'smooth'})};
+const ro=new ResizeObserver(()=>{const r=svg.clientWidth/Math.max(1,svg.clientHeight);const cx=vb.x+vb.w/2,cy=vb.y+vb.h/2;vb.h=vb.w/r;vb.y=cy-vb.h/2;vb.x=cx-vb.w/2;apply()});
+ro.observe(svg);
+render();cityView();
+}
+</script>
+</body>
+</html>
