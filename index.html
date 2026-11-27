@@ -50,6 +50,8 @@ input[type=search]{flex:1;font:inherit;font-size:16px;padding:10px 12px;border-r
 .list{overflow-y:auto;flex:1;padding:4px 0 20px}
 .item{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:4px 10px;align-items:start;padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer;background:none;border-left:0;border-right:0;border-top:0;width:100%;text-align:left;font:inherit;color:inherit}
 .item:hover,.item.sel{background:light-dark(#fff3ee,#2a201b)}
+.item.flash{background:light-dark(#ffe2d6,#4a2a1e)}
+.pop .tip{font-size:12px;color:var(--mut);margin-top:8px}
 .item i{width:12px;height:12px;border-radius:50%;margin-top:6px;background:var(--c)}
 .item b{font-size:16px;font-weight:700}
 .item small{grid-column:2;font-size:13px;color:var(--mut);line-height:1.4}
@@ -304,16 +306,18 @@ const render=()=>{renderChips();const v=vis();$('#count').textContent=`显示 ${
 const pop=$('#pop');
 const open=(id,fly)=>{sel=id;const p=P[id];
  pop.innerHTML=`<button class="x" aria-label="关闭">×</button><div class="cat" style="color:${CATS[p.c]}">${esc(p.c)}</div><h3>${esc(p.n)}</h3><div class="addr">${esc(p.a)}</div><div class="addr" style="margin-top:-6px;color:var(--ink)">${p.sd>3000?'🚇 离图上标出的地铁线较远，建议打车或看高德公交方案':`🚇 最近：<b>${esc(p.st.n)}站</b>（${p.st.l.map(L=>`<span style="color:${L.c};font-weight:700">${esc(L.n.replace('(环线)',''))}</span>`).join(' / ')}），直线约 ${p.sd} 米，步行约 ${walk(p.sd)} 分钟`}</div>
- <div class="btns"><a class="btn p" href="${amapQ(p)}" target="_blank" rel="noopener">高德打开</a><a class="btn" href="${baidu(p)}" target="_blank" rel="noopener">百度打开</a><button class="btn" data-copy>复制地址</button><button class="btn" data-done>${done[p.n]?'取消吃过':'标记吃过'}</button></div>`;
+ <div class="btns"><a class="btn p" href="${amapQ(p)}" target="_blank" rel="noopener">高德打开</a><a class="btn" href="${baidu(p)}" target="_blank" rel="noopener">百度打开</a><button class="btn" data-list>在清单中查看 ↓</button><button class="btn" data-copy>复制地址</button><button class="btn" data-done>${done[p.n]?'取消吃过':'标记吃过'}</button></div><div class="tip">再点一次这个点，跳到下面清单</div>`;
  pop.classList.add('on');
  if(fly){const w=Math.min(vb.w,6);vb={x:p.x-w/2,y:p.y-w*(vb.h/vb.w)/2,w,h:w*(vb.h/vb.w)}}
- render();const li=$('#list .item.sel');if(li&&!fly)li.scrollIntoView({block:'nearest'})};
+ render()};
+const toList=()=>{const li=$('#list .item.sel');if(!li)return;li.scrollIntoView({block:'center',behavior:'smooth'});li.classList.add('flash');setTimeout(()=>li.classList.remove('flash'),1600)};
 pop.addEventListener('click',e=>{const p=P[sel];
  if(e.target.closest('.x')){pop.classList.remove('on');sel=null;render();return}
+ if(e.target.closest('[data-list]')){toList();return}
  if(e.target.closest('[data-copy]')){const b=e.target.closest('[data-copy]');const t='成都'+p.a.replace(/^成都/,'')+' '+p.n;
   (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>b.textContent='已复制 ✓',()=>b.textContent='复制失败')}
  if(e.target.closest('[data-done]')){if(done[p.n])delete done[p.n];else done[p.n]=1;saveDone();open(sel,false)}});
-pinsG.addEventListener('click',e=>{const g=e.target.closest('.pin');if(g&&moved<6)open(+g.dataset.id,false)});
+pinsG.addEventListener('click',e=>{const g=e.target.closest('.pin');if(!g||moved>=6)return;const id=+g.dataset.id;if(sel===id&&pop.classList.contains('on'))toList();else open(id,false)});
 $('#list').addEventListener('click',e=>{const b=e.target.closest('.item');if(b){open(+b.dataset.id,true);if(window.innerWidth<=820)$('#box').scrollIntoView({behavior:'smooth'})}});
 $('#q').addEventListener('input',render);$('#near').addEventListener('change',render);$('#hide').addEventListener('change',render);
 $('#rand').onclick=()=>{const v=vis().filter(p=>!done[p.n]);const pool=v.length?v:vis();if(!pool.length)return;open(pool[Math.floor(Math.random()*pool.length)].id,true);if(window.innerWidth<=820)$('#box').scrollIntoView({behavior:'smooth'})};
