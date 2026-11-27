@@ -24,6 +24,9 @@ header p{margin:0;font-size:14px;opacity:.9}
 .ctrl{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}
 .ctrl button,.pill{font:inherit;font-size:14px;min-height:44px;min-width:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;box-shadow:0 2px 8px #0002}
 .ctrl button:focus-visible,.pill:focus-visible,.chip:focus-visible,.item:focus-visible,input:focus-visible,.btn:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.legend{position:absolute;left:12px;bottom:44px;background:var(--card);border-radius:10px;padding:6px 10px;font-size:13px;display:flex;flex-wrap:wrap;gap:4px 10px;max-width:calc(100% - 80px);opacity:.95}.legend span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.legend i{width:16px;height:4px;border-radius:2px;background:var(--c)}.legend.off{display:none}
+.stn text{display:none}.zoomed .stn text{display:block}
+.item .mt{grid-column:2;font-size:12px;color:#1E5DA6;font-weight:700}
 .note{position:absolute;left:12px;bottom:10px;font-size:13px;color:var(--mut);background:var(--card);padding:4px 10px;border-radius:8px;opacity:.92;max-width:calc(100% - 24px)}
 .pop{position:absolute;left:12px;top:12px;width:min(340px,calc(100% - 80px));background:var(--card);border-radius:16px;padding:14px 16px;box-shadow:0 8px 30px #0003;display:none}
 .pop.on{display:block}
@@ -71,8 +74,10 @@ svg text{font-family:inherit}
       <button id="zout" aria-label="缩小">－</button>
       <button id="zcity" aria-label="回到市区">市区</button>
       <button id="zall" aria-label="显示全部">全部</button>
+      <button id="zmetro" aria-label="显示或隐藏地铁线" aria-pressed="true">地铁</button>
     </div>
     <div class="pop" id="pop" role="dialog" aria-live="polite"></div>
+    <div class="legend" id="legend"></div>
     <div class="note">位置按街道估算，仅示意大致方位；导航请点“高德/百度”</div>
   </div>
   <div class="side">
@@ -84,6 +89,7 @@ svg text{font-family:inherit}
       <div class="chips" id="chips"></div>
       <div class="row" style="justify-content:space-between;align-items:center">
         <span class="count" id="count"></span>
+        <label class="count"><input type="checkbox" id="near"> 只看地铁站 800 米内</label>
         <label class="count"><input type="checkbox" id="hide"> 隐藏已吃过</label>
       </div>
     </div>
@@ -241,13 +247,31 @@ ${ring(14,14.5,'绕城',5)}${ring(8.6,9,'三环',4)}${ring(5.4,5.7,'二环',3.5)
 <circle cx="0" cy="0" r="0.25" fill="var(--mut)"/>${lab(0,-0.5,'天府广场')}
 ${lab(-2.8,-0.9,'青羊')}${lab(-2.2,-4.2,'金牛')}${lab(4.2,-3,'成华')}${lab(3.4,1.8,'锦江')}${lab(-1.6,3.4,'武侯')}${lab(0.5,10,'高新南')}
 ${lab(-13.8,9.6,'双流',1)}${lab(-21.3,-4.2,'温江',1)}${lab(-15.5,-17,'郫都',1)}${lab(-43,-38.5,'都江堰',1)}${lab(2.3,26.5,'天府新区',1)}${lab(9,-8,'龙潭寺')}
-</g><g id="pins"></g>`;
+</g><g id="metro"></g><g id="pins"></g>`;
 const pinsG=svg.querySelector('#pins');
+// ---------- 地铁线（示意走向，站点坐标为近似） ----------
+const LINES=[
+{n:'1号线',c:'#1E5DA6',s:[['韦家碾',30.721,104.073],['升仙湖',30.709,104.074],['火车北站',30.697,104.073],['人民北路',30.684,104.072],['文殊院',30.674,104.073],['骡马市',30.667,104.071],['天府广场',30.657,104.066],['锦江宾馆',30.650,104.066],['华西坝',30.641,104.066],['省体育馆',30.632,104.067],['倪家桥',30.624,104.067],['桐梓林',30.616,104.067],['火车南站',30.607,104.068],['高新',30.595,104.068],['金融城',30.585,104.068],['孵化园',30.577,104.066],['锦城广场',30.571,104.065],['世纪城',30.559,104.068],['天府三街',30.550,104.068],['天府五街',30.538,104.068],['广州路',30.520,104.068]]},
+{n:'2号线',c:'#F28C00',s:[['犀浦',30.759,103.977],['迎宾大道',30.712,104.005],['茶店子客运站',30.689,104.023],['一品天下',30.680,104.032],['蜀汉路东',30.675,104.042],['白果林',30.670,104.048],['中医大省医院',30.667,104.054],['通惠门',30.663,104.058],['人民公园',30.660,104.060],['天府广场',30.657,104.066],['春熙路',30.656,104.078],['东门大桥',30.652,104.086],['牛王庙',30.650,104.092],['牛市口',30.648,104.101],['东大路',30.645,104.110],['塔子山公园',30.642,104.118],['成渝立交',30.636,104.128],['成都东客站',30.629,104.139],['龙泉驿方向',30.600,104.200]]},
+{n:'3号线',c:'#D5167A',s:[['军区总医院',30.711,104.087],['动物园',30.701,104.100],['驷马桥',30.688,104.097],['李家沱',30.681,104.093],['前锋路',30.676,104.089],['红星桥',30.670,104.086],['市二医院',30.665,104.083],['春熙路',30.656,104.078],['新南门',30.646,104.077],['磨子桥',30.637,104.075],['省体育馆',30.632,104.067],['衣冠庙',30.627,104.060],['高升桥',30.634,104.046],['红牌楼',30.627,104.039],['太平园',30.617,104.036],['川藏立交',30.605,104.030],['武侯立交',30.592,104.023],['双流方向',30.560,103.960]]},
+{n:'4号线',c:'#00A23F',s:[['非遗博览园',30.677,103.997],['蔡桥',30.673,104.012],['中坝',30.671,104.022],['草堂北路',30.667,104.036],['中医大省医院',30.667,104.054],['宽窄巷子',30.668,104.058],['骡马市',30.667,104.071],['太升南路',30.665,104.077],['市二医院',30.665,104.083],['玉双路',30.663,104.092],['双桥路',30.662,104.108],['万年场',30.659,104.120],['槐树店',30.659,104.135],['来龙',30.665,104.148],['十陵方向',30.672,104.180]]},
+{n:'7号线(环线)',c:'#3FB6D9',loop:1,s:[['火车北站',30.697,104.073],['驷马桥',30.688,104.097],['八里庄',30.681,104.112],['二仙桥',30.680,104.122],['理工大学',30.676,104.133],['崔家店',30.668,104.135],['迎晖路',30.655,104.133],['成都东客站',30.629,104.139],['狮子山',30.618,104.125],['大观',30.606,104.113],['琉三路',30.606,104.100],['四川师大',30.604,104.088],['火车南站',30.607,104.068],['神仙树',30.611,104.050],['高朋大道',30.612,104.041],['太平园',30.617,104.036],['龙爪堰',30.628,104.021],['东坡路',30.648,104.012],['文化宫',30.662,104.017],['一品天下',30.680,104.032],['花照壁',30.690,104.044],['九里堤',30.697,104.054],['北站西二路',30.700,104.064]]}
+];
+const prj=(la,ln)=>[(ln-C0[1])*95.6,-(la-C0[0])*111];
+const STN={};LINES.forEach(L=>L.s.forEach(([n,la,ln])=>{if(/方向/.test(n))return;(STN[n]=STN[n]||{n,xy:prj(la,ln),l:[]}).l.push(L)}));
+const STA=Object.values(STN);
+P.forEach(p=>{let b=null,d=1e9;STA.forEach(t=>{const e=Math.hypot(t.xy[0]-p.x,t.xy[1]-p.y);if(e<d){d=e;b=t}});p.st=b;p.sd=Math.round(d*1000/50)*50});
+const metroG=svg.querySelector('#metro');
+metroG.innerHTML=LINES.map(L=>{const pts=L.s.map(([,la,ln])=>prj(la,ln).join(','));return`<polyline points="${pts.join(' ')}${L.loop?' '+pts[0]:''}" fill="none" stroke="${L.c}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" opacity=".8"/>`}).join('')+STA.map(t=>`<g class="stn"><circle cx="${t.xy[0]}" cy="${t.xy[1]}" fill="#fff" stroke="${t.l.length>1?'#333':t.l[0].c}"/><text x="${t.xy[0]}" y="${t.xy[1]}" fill="var(--ink)" font-weight="700">${esc(t.n)}</text></g>`).join('');
+$('#legend').innerHTML=LINES.map(L=>`<span style="--c:${L.c}"><i></i>${esc(L.n)}</span>`).join('');
+$('#zmetro').onclick=e=>{const off=metroG.style.display!=='none';metroG.style.display=off?'none':'';$('#legend').classList.toggle('off',off);e.currentTarget.setAttribute('aria-pressed',String(!off))};
+const walk=m=>Math.max(1,Math.round(m*1.3/80));
+
 
 // ---------- 视图与缩放 ----------
 let vb={x:-9.5,y:-9,w:19,h:19};
 const fit=(x0,y0,x1,y1)=>{const r=svg.clientWidth/Math.max(1,svg.clientHeight);let w=x1-x0,h=y1-y0;if(w/h<r)w=h*r;else h=w/r;vb={x:(x0+x1)/2-w/2,y:(y0+y1)/2-h/2,w,h};apply()};
-const apply=()=>{svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);const k=vb.w/Math.max(1,svg.clientWidth);svg.style.setProperty('--fs',(13*k)+'px');pinsG.querySelectorAll('circle').forEach(c=>c.setAttribute('r',(c.parentNode.classList.contains('sel')?10:7)*k));pinsG.querySelectorAll('circle').forEach(c=>c.setAttribute('stroke-width',2*k))};
+const apply=()=>{svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);const k=vb.w/Math.max(1,svg.clientWidth);svg.style.setProperty('--fs',(13*k)+'px');pinsG.querySelectorAll('circle').forEach(c=>c.setAttribute('r',(c.parentNode.classList.contains('sel')?10:7)*k));pinsG.querySelectorAll('circle').forEach(c=>c.setAttribute('stroke-width',2*k));metroG.querySelectorAll('.stn circle').forEach(c=>{c.setAttribute('r',3.2*k);c.setAttribute('stroke-width',1.6*k)});metroG.querySelectorAll('.stn text').forEach(t=>{t.setAttribute('dx',5*k);t.setAttribute('dy',-4*k);t.setAttribute('font-size',11*k)});svg.classList.toggle('zoomed',vb.w<7)};
 const zoomAt=(f,cx,cy)=>{const nw=Math.min(140,Math.max(0.6,vb.w*f)),r=nw/vb.w;vb={x:cx-(cx-vb.x)*r,y:cy-(cy-vb.y)*r,w:nw,h:vb.h*r};apply()};
 const toMap=(ex,ey)=>{const b=svg.getBoundingClientRect();return[vb.x+(ex-b.left)/b.width*vb.w,vb.y+(ey-b.top)/b.height*vb.h]};
 const cityView=()=>fit(-9.5,-9.5,9.5,9.5);
@@ -265,7 +289,7 @@ $('#zout').onclick=()=>zoomAt(1.5,vb.x+vb.w/2,vb.y+vb.h/2);
 $('#zcity').onclick=cityView;$('#zall').onclick=allView;
 
 // ---------- 筛选、清单、弹窗 ----------
-const vis=()=>{const q=$('#q').value.trim().toLowerCase();const hide=$('#hide').checked;return P.filter(p=>on.has(p.c)&&(!hide||!done[p.n])&&(!q||(p.n+p.a+p.c).toLowerCase().includes(q)))};
+const vis=()=>{const q=$('#q').value.trim().toLowerCase();const hide=$('#hide').checked,near=$('#near').checked;return P.filter(p=>on.has(p.c)&&(!near||p.sd<=800)&&(!hide||!done[p.n])&&(!q||(p.n+p.a+p.c).toLowerCase().includes(q)))};
 const amap=p=>'https://uri.amap.com/search?keyword='+encodeURIComponent(p.n.replace(/\(.*?\)/g,''))+'&city=510100&view=map&src=cdfood';
 const amapQ=p=>'https://uri.amap.com/search?keyword='+encodeURIComponent(p.n)+'&city=510100&view=map&src=cdfood';
 const baidu=p=>'https://map.baidu.com/search/'+encodeURIComponent(p.n)+'/?querytype=s&c=75&wd='+encodeURIComponent(p.n);
@@ -275,11 +299,11 @@ $('#chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b
 const render=()=>{renderChips();const v=vis();$('#count').textContent=`显示 ${v.length} / ${P.length} 家`;
  pinsG.innerHTML=v.map(p=>`<g class="pin${sel===p.id?' sel':''}" data-id="${p.id}"><title>${esc(p.n)}</title><circle cx="${p.x}" cy="${p.y}" fill="${CATS[p.c]}" opacity="${done[p.n]?.45:1}"/></g>`).join('');
  const s=pinsG.querySelector('.sel');if(s)pinsG.appendChild(s);
- $('#list').innerHTML=v.length?v.map(p=>`<button class="item${sel===p.id?' sel':''}${done[p.n]?' done':''}" data-id="${p.id}" style="--c:${CATS[p.c]}"><i></i><b>${esc(p.n)}</b>${done[p.n]?'<span class="v">✓ 吃过</span>':'<span></span>'}<small>${esc(p.c)} · ${esc(p.a)}</small></button>`).join(''):'<div class="empty">没有符合的店，换个关键词或分类试试</div>';
+ $('#list').innerHTML=v.length?v.map(p=>`<button class="item${sel===p.id?' sel':''}${done[p.n]?' done':''}" data-id="${p.id}" style="--c:${CATS[p.c]}"><i></i><b>${esc(p.n)}</b>${done[p.n]?'<span class="v">✓ 吃过</span>':'<span></span>'}<small>${esc(p.c)} · ${esc(p.a)}</small><span class="mt">${p.sd>3000?'🚇 离图上地铁线较远':`🚇 ${esc(p.st.n)}站 约${p.sd}米`}</span></button>`).join(''):'<div class="empty">没有符合的店，换个关键词或分类试试</div>';
  apply()};
 const pop=$('#pop');
 const open=(id,fly)=>{sel=id;const p=P[id];
- pop.innerHTML=`<button class="x" aria-label="关闭">×</button><div class="cat" style="color:${CATS[p.c]}">${esc(p.c)}</div><h3>${esc(p.n)}</h3><div class="addr">${esc(p.a)}</div>
+ pop.innerHTML=`<button class="x" aria-label="关闭">×</button><div class="cat" style="color:${CATS[p.c]}">${esc(p.c)}</div><h3>${esc(p.n)}</h3><div class="addr">${esc(p.a)}</div><div class="addr" style="margin-top:-6px;color:var(--ink)">${p.sd>3000?'🚇 离图上标出的地铁线较远，建议打车或看高德公交方案':`🚇 最近：<b>${esc(p.st.n)}站</b>（${p.st.l.map(L=>`<span style="color:${L.c};font-weight:700">${esc(L.n.replace('(环线)',''))}</span>`).join(' / ')}），直线约 ${p.sd} 米，步行约 ${walk(p.sd)} 分钟`}</div>
  <div class="btns"><a class="btn p" href="${amapQ(p)}" target="_blank" rel="noopener">高德打开</a><a class="btn" href="${baidu(p)}" target="_blank" rel="noopener">百度打开</a><button class="btn" data-copy>复制地址</button><button class="btn" data-done>${done[p.n]?'取消吃过':'标记吃过'}</button></div>`;
  pop.classList.add('on');
  if(fly){const w=Math.min(vb.w,6);vb={x:p.x-w/2,y:p.y-w*(vb.h/vb.w)/2,w,h:w*(vb.h/vb.w)}}
@@ -291,7 +315,7 @@ pop.addEventListener('click',e=>{const p=P[sel];
  if(e.target.closest('[data-done]')){if(done[p.n])delete done[p.n];else done[p.n]=1;saveDone();open(sel,false)}});
 pinsG.addEventListener('click',e=>{const g=e.target.closest('.pin');if(g&&moved<6)open(+g.dataset.id,false)});
 $('#list').addEventListener('click',e=>{const b=e.target.closest('.item');if(b){open(+b.dataset.id,true);if(window.innerWidth<=820)$('#box').scrollIntoView({behavior:'smooth'})}});
-$('#q').addEventListener('input',render);$('#hide').addEventListener('change',render);
+$('#q').addEventListener('input',render);$('#near').addEventListener('change',render);$('#hide').addEventListener('change',render);
 $('#rand').onclick=()=>{const v=vis().filter(p=>!done[p.n]);const pool=v.length?v:vis();if(!pool.length)return;open(pool[Math.floor(Math.random()*pool.length)].id,true);if(window.innerWidth<=820)$('#box').scrollIntoView({behavior:'smooth'})};
 const ro=new ResizeObserver(()=>{const r=svg.clientWidth/Math.max(1,svg.clientHeight);const cx=vb.x+vb.w/2,cy=vb.y+vb.h/2;vb.h=vb.w/r;vb.y=cy-vb.h/2;vb.x=cx-vb.w/2;apply()});
 ro.observe(svg);
